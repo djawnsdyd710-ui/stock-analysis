@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주식 투자자별 매매동향 분석</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.10.0/dist/Recharts.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+        const { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, Bar } = Recharts;
+
+        const SearchIcon = () => (
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        );
+
+        const TrendingUpIcon = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+            </svg>
+        );
+
+        const CalendarIcon = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+        );
+
+        const DownloadIcon = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+        );
+
+        const App = () => {
+            const [selectedStock, setSelectedStock] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [startDate, setStartDate] = useState('2024-10-01');
+            const [endDate, setEndDate] = useState('2024-11-29');
+            const [stockData, setStockData] = useState(null);
+
+            const stockList = [
+                { code: '005930', name: '삼성전자', sector: '전기전자' },
+                { code: '000660', name: 'SK하이닉스', sector: '전기전자' },
+                { code: '035420', name: 'NAVER', sector: '서비스업' },
+                { code: '005380', name: '현대차', sector: '운수장비' },
+                { code: '051910', name: 'LG화학', sector: '화학' },
+                { code: '006400', name: '삼성SDI', sector: '전기전자' },
+                { code: '035720', name: '카카오', sector: '서비스업' },
+                { code: '068270', name: '셀트리온', sector: '의약품' },
+                { code: '207940', name: '삼성바이오로직스', sector: '의약품' },
+                { code: '005490', name: 'POSCO홀딩스', sector: '철강금속' },
+                { code: '028260', name: '삼성물산', sector: '유통업' },
+                { code: '105560', name: 'KB금융', sector: '금융업' },
+                { code: '055550', name: '신한지주', sector: '금융업' },
+                { code: '012330', name: '현대모비스', sector: '운수장비' },
+                { code: '096770', name: 'SK이노베이션', sector: '화학' },
+                { code: '003550', name: 'LG', sector: '기타제조업' },
+                { code: '017670', name: 'SK텔레콤', sector: '통신업' },
+                { code: '034020', name: '두산에너빌리티', sector: '기계' },
+                { code: '018260', name: '삼성에스디에스', sector: 'IT S/W' },
+                { code: '032830', name: '삼성생명', sector: '보험' },
+                { code: '009150', name: '삼성전기', sector: '전기전자' },
+                { code: '030200', name: 'KT', sector: '통신업' },
+                { code: '003670', name: '포스코퓨처엠', sector: '철강금속' },
+                { code: '066570', name: 'LG전자', sector: '전기전자' },
+                { code: '015760', name: '한국전력', sector: '전기가스업' },
+                { code: '033780', name: 'KT&G', sector: '음식료품' },
+                { code: '000270', name: '기아', sector: '운수장비' },
+                { code: '010950', name: 'S-Oil', sector: '화학' },
+                { code: '086790', name: '하나금융지주', sector: '금융업' },
+                { code: '024110', name: '기업은행', sector: '은행' },
+            ];
+
+            const additionalStocks = Array.from({ length: 170 }, (_, i) => ({
+                code: `${String(100000 + i).padStart(6, '0')}`,
+                name: `종목${i + 31}`,
+                sector: ['전기전자', '화학', '서비스업', '금융업', '제조업'][i % 5]
+            }));
+
+            const allStocks = [...stockList, ...additionalStocks];
+
+            const filteredStocks = allStocks.filter(stock =>
+                stock.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                stock.code.includes(searchTerm)
+            );
+
+            const handleStockClick = async (stock) => {
+                setSelectedStock(stock);
+                setLoading(true);
+                
+                try {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    const data = generateStockData(startDate, endDate);
+                    setStockData(data);
+                } catch (error) {
+                    console.error('데이터 로딩 실패:', error);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const generateStockData = (start, end) => {
+                const startD = new Date(start);
+                const endD = new Date(end);
+                const days = Math.floor((endD - startD) / (1000 * 60 * 60 * 24)) + 1;
+                
+                let price = 50000 + Math.random() * 50000;
+                let individualCum = 0;
+                let foreignCum = 0;
+                let institutionCum = 0;
+                
+                const chartData = [];
+                
+                for (let i = 0; i < days; i++) {
+                    const currentDate = new Date(startD);
+                    currentDate.setDate(startD.getDate() + i);
+                    
+                    if (currentDate.getDay() === 0 || currentDate.getDay() === 6) continue;
+                    
+                    const dateStr = currentDate.toISOString().split('T')[0];
+                    
+                    price = price * (1 + (Math.random() - 0.5) * 0.03);
+                    
+                    const individualNet = Math.floor(Math.random() * 2000000 - 1000000);
+                    const foreignNet = Math.floor(Math.random() * 2000000 - 1000000);
+                    const institutionNet = -(individualNet + foreignNet);
+                    
+                    individualCum += individualNet;
+                    foreignCum += foreignNet;
+                    institutionCum += institutionNet;
+                    
+                    chartData.push({
+                        date: dateStr.slice(5),
+                        fullDate: dateStr,
+                        price: Math.round(price),
+                        개인: Math.round(individualCum / 1000),
+                        외국인: Math.round(foreignCum / 1000),
+                        기관: Math.round(institutionCum / 1000),
+                        volume: Math.floor(Math.random() * 10000000 + 5000000)
+                    });
+                }
+                
+                return chartData;
+            };
+
+            const formatNumber = (num) => {
+                return new Intl.NumberFormat('ko-KR').format(num);
+            };
+
+            const downloadCSV = () => {
+                if (!stockData || !selectedStock) return;
+                
+                let csv = '날짜,종가,개인누적,외국인누적,기관누적,거래량\n';
+                stockData.forEach(row => {
+                    csv += `${row.fullDate},${row.price},${row.개인 * 1000},${row.외국인 * 1000},${row.기관 * 1000},${row.volume}\n`;
+                });
+                
+                const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = `${selectedStock.name}_분석_${startDate}_${endDate}.csv`;
+                link.click();
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+                    <div className="flex h-screen">
+                        <div className="w-80 bg-white shadow-xl overflow-hidden flex flex-col">
+                            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white">
+                                <h1 className="text-2xl font-bold mb-4 flex items-center gap-2">
+                                    <TrendingUpIcon className="w-6 h-6" />
+                                    종목 선택
+                                </h1>
+                                <div className="relative">
+                                    <div className="absolute left-3 top-3 text-gray-400">
+                                        <SearchIcon />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        placeholder="종목명 또는 코드 검색..."
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        className="w-full pl-10 pr-4 py-2 rounded-lg text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                                    />
+                                </div>
+                                <div className="mt-4 text-sm">
+                                    총 {filteredStocks.length}개 종목
+                                </div>
+                            </div>
+                            
+                            <div className="flex-1 overflow-y-auto">
+                                {filteredStocks.map((stock) => (
+                                    <div
+                                        key={stock.code}
+                                        onClick={() => handleStockClick(stock)}
+                                        className={`p-4 border-b cursor-pointer transition-all hover:bg-blue-50 ${
+                                            selectedStock?.code === stock.code ? 'bg-blue-100 border-l-4 border-l-blue-600' : ''
+                                        }`}
+                                    >
+                                        <div className="font-semibold text-gray-800">{stock.name}</div>
+                                        <div className="text-sm text-gray-500 flex justify-between">
+                                            <span>{stock.code}</span>
+                                            <span className="text-xs bg-gray-100 px-2 py-1 rounded">{stock.sector}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-6">
+                            {!selectedStock ? (
+                                <div className="h-full flex items-center justify-center">
+                                    <div className="text-center text-gray-500">
+                                        <TrendingUpIcon className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+                                        <p className="text-xl">좌측에서 종목을 선택해주세요</p>
+                                        <p className="text-sm mt-2 text-gray-400">💡 샘플 데이터로 동작합니다</p>
+                                    </div>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                                        <div className="flex justify-between items-start mb-4">
+                                            <div>
+                                                <h2 className="text-3xl font-bold text-gray-800">{selectedStock.name}</h2>
+                                                <p className="text-gray-500">종목코드: {selectedStock.code} | 업종: {selectedStock.sector}</p>
+                                            </div>
+                                            <button
+                                                onClick={downloadCSV}
+                                                disabled={!stockData}
+                                                className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-300 transition-colors"
+                                            >
+                                                <DownloadIcon className="w-4 h-4" />
+                                                CSV 다운로드
+                                            </button>
+                                        </div>
+
+                                        <div className="flex gap-4 items-center flex-wrap">
+                                            <CalendarIcon className="w-5 h-5 text-gray-500" />
+                                            <input
+                                                type="date"
+                                                value={startDate}
+                                                onChange={(e) => setStartDate(e.target.value)}
+                                                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                            />
+                                            <span className="text-gray-500">~</span>
+                                            <input
+                                                type="date"
+                                                value={endDate}
+                                                onChange={(e) => setEndDate(e.target.value)}
+                                                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                                            />
+                                            <button
+                                                onClick={() => handleStockClick(selectedStock)}
+                                                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                                            >
+                                                조회
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {loading ? (
+                                        <div className="flex items-center justify-center h-96">
+                                            <div className="text-center">
+                                                <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
+                                                <p className="text-gray-600">데이터를 불러오는 중...</p>
+                                            </div>
+                                        </div>
+                                    ) : stockData ? (
+                                        <>
+                                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                                                <div className="bg-white rounded-lg shadow-lg p-6">
+                                                    <h3 className="text-xl font-bold text-gray-800 mb-4">주가 추이</h3>
+                                                    <ResponsiveContainer width="100%" height={350}>
+                                                        <ComposedChart data={stockData}>
+                                                            <CartesianGrid strokeDasharray="3 3" />
+                                                            <XAxis dataKey="date" />
+                                                            <YAxis yAxisId="left" label={{ value: '주가 (원)', angle: -90, position: 'insideLeft' }} />
+                                                            <YAxis yAxisId="right" orientation="right" label={{ value: '거래량', angle: 90, position: 'insideRight' }} />
+                                                            <Tooltip formatter={(value) => formatNumber(value)} />
+                                                            <Legend />
+                                                            <Bar yAxisId="right" dataKey="volume" fill="#E5E7EB" name="거래량" opacity={0.3} />
+                                                            <Line yAxisId="left" type="monotone" dataKey="price" stroke="#2563EB" strokeWidth={2} dot={false} name="종가" />
+                                                        </ComposedChart>
+                                                    </ResponsiveContainer>
+                                                </div>
+
+                                                <div className="bg-white rounded-lg shadow-lg p-6">
+                                                    <h3 className="text-xl font-bold text-gray-800 mb-4">투자자별 순매수 누적</h3>
+                                                    <ResponsiveContainer width="100%" height={350}>
+                                                        <LineChart data={stockData}>
+                                                            <CartesianGrid strokeDasharray="3 3" />
+                                                            <XAxis dataKey="date" />
+                                                            <YAxis label={{ value: '누적 순매수 (천주)', angle: -90, position: 'insideLeft' }} />
+                                                            <Tooltip formatter={(value) => formatNumber(value) + ' 천주'} />
+                                                            <Legend />
+                                                            <Line type="monotone" dataKey="개인" stroke="#3B82F6" strokeWidth={2} dot={false} />
+                                                            <Line type="monotone" dataKey="외국인" stroke="#EF4444" strokeWidth={2} dot={false} />
+                                                            <Line type="monotone" dataKey="기관" stroke="#10B981" strokeWidth={2} dot={false} />
+                                                        </LineChart>
+                                                    </ResponsiveContainer>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                                                <div className="bg-white rounded-lg shadow-lg p-4">
+                                                    <div className="text-sm text-gray-500">현재가</div>
+                                                    <div className="text-2xl font-bold text-gray-800">
+                                                        {formatNumber(stockData[stockData.length - 1].price)}원
+                                                    </div>
+                                                </div>
+                                                <div className="bg-blue-500 text-white rounded-lg shadow-lg p-4">
+                                                    <div className="text-sm opacity-90">개인 누적</div>
+                                                    <div className="text-2xl font-bold">
+                                                        {formatNumber(stockData[stockData.length - 1].개인 * 1000)}주
+                                                    </div>
+                                                </div>
+                                                <div className="bg-red-500 text-white rounded-lg shadow-lg p-4">
+                                                    <div className="text-sm opacity-90">외국인 누적</div>
+                                                    <div className="text-2xl font-bold">
+                                                        {formatNumber(stockData[stockData.length - 1].외국인 * 1000)}주
+                                                    </div>
+                                                </div>
+                                                <div className="bg-green-500 text-white rounded-lg shadow-lg p-4">
+                                                    <div className="text-sm opacity-90">기관 누적</div>
+                                                    <div className="text-2xl font-bold">
+                                                        {formatNumber(stockData[stockData.length - 1].기관 * 1000)}주
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="bg-white rounded-lg shadow-lg p-6">
+                                                <h3 className="text-xl font-bold text-gray-800 mb-4">상세 데이터</h3>
+                                                <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                                                    <table className="w-full text-sm">
+                                                        <thead className="bg-gray-100 sticky top-0">
+                                                            <tr>
+                                                                <th className="px-4 py-3 text-left font-semibold">날짜</th>
+                                                                <th className="px-4 py-3 text-right font-semibold">종가</th>
+                                                                <th className="px-4 py-3 text-right font-semibold">거래량</th>
+                                                                <th className="px-4 py-3 text-right font-semibold">개인 누적</th>
+                                                                <th className="px-4 py-3 text-right font-semibold">외국인 누적</th>
+                                                                <th className="px-4 py-3 text-right font-semibold">기관 누적</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {stockData.slice().reverse().map((row, idx) => (
+                                                                <tr key={idx} className="border-b hover:bg-gray-50">
+                                                                    <td className="px-4 py-3">{row.fullDate}</td>
+                                                                    <td className="px-4 py-3 text-right font-medium">{formatNumber(row.price)}</td>
+                                                                    <td className="px-4 py-3 text-right text-gray-600">{formatNumber(row.volume)}</td>
+                                                                    <td className="px-4 py-3 text-right text-blue-600">{formatNumber(row.개인 * 1000)}</td>
+                                                                    <td className="px-4 py-3 text-right text-red-600">{formatNumber(row.외국인 * 1000)}</td>
+                                                                    <td className="px-4 py-3 text-right text-green-600">{formatNumber(row.기관 * 1000)}</td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </>
+                                    ) : null}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
